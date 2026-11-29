@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import Link from "next/link";
 import { useState } from "react";
-import { toast } from "sonner";
+import { authToastNotifications } from "@/components/general/auth-toast-notifications";
 import {
   HoverCard,
   HoverCardContent,
@@ -27,28 +27,15 @@ export default function PasswordResetForm() {
 
   const handleSubmit = async (email: string) => {
     setIsPending(true);
-    const { data, error } = await authClient.requestPasswordReset({
-      email,
-      redirectTo: redirectUrl,
-    });
-    if (error) {
-      console.error("Password reset error:", error);
-      toast.error("Password reset error!", {
-        position: "top-center",
-        description:
-          "An error occurred while sending the password reset email. Please try again.",
-        duration: 5000,
-        closeButton: true,
-      });
-    } else {
+    const ok = await authToastNotifications(
+      () => authClient.requestPasswordReset({ email, redirectTo: redirectUrl }),
+      "Password reset requested!",
+      "Password reset error!",
+      "If an account with that email exists, we've sent you a link to reset your password.",
+      "An error occurred while sending the password reset email. Please try again.",
+    );
+    if (ok) {
       setSubmitted(true);
-      toast.success("Password reset requested!", {
-        position: "top-center",
-        description:
-          "If an account with that email exists, we've sent you a link to reset your password.",
-        duration: 5000,
-        closeButton: true,
-      });
     }
     setIsPending(false);
   };

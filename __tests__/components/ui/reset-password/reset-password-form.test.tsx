@@ -1,10 +1,10 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import * as React from "react";
 import ResetPasswordForm from "@/components/ui/reset-password/reset-password-form";
 
 const mockPush = jest.fn();
 const mockGet = jest.fn();
+const mockAuthToastNotifications = jest.fn();
 
 jest.mock("next/navigation", () => ({
   useRouter: jest.fn(() => ({ push: mockPush })),
@@ -17,12 +17,15 @@ jest.mock("@/lib/auth-client", () => ({
   },
 }));
 
-jest.mock("sonner", () => ({
-  toast: Object.assign(jest.fn(), {
-    error: jest.fn(),
-    success: jest.fn(),
-  }),
+jest.mock("@/components/general/auth-toast-notifications", () => ({
+  authToastNotifications: (...args: unknown[]) =>
+    mockAuthToastNotifications(...args),
 }));
+
+jest.mock(
+  "@/components/ui/toast",
+  () => require("@/testing/mocks/shadcn").toastMock,
+);
 
 jest.mock("@/lib/schema", () => ({
   passwordSchema: {
@@ -56,8 +59,10 @@ jest.mock(
 );
 
 import { authClient } from "@/lib/auth-client";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 import { passwordSchema } from "@/lib/schema";
+
+const mockResetPassword = authClient.resetPassword as unknown as jest.Mock;
 
 function submitForm(newPassword: string, confirmPassword: string) {
   fireEvent.change(screen.getByLabelText(/new password/i), {
@@ -74,6 +79,13 @@ describe("ResetPasswordForm", () => {
     jest.clearAllMocks();
     mockGet.mockReturnValue("valid-token");
     (passwordSchema.safeParse as jest.Mock).mockReturnValue({ success: true });
+    mockResetPassword.mockResolvedValue({ data: {}, error: null });
+    mockAuthToastNotifications.mockImplementation(
+      async (action: () => Promise<unknown>) => {
+        await action();
+        return true;
+      },
+    );
   });
 
   describe("rendering", () => {
@@ -103,7 +115,7 @@ describe("ResetPasswordForm", () => {
   });
 
   describe("schema validation failure", () => {
-    it("shows toast error with schema issues when password fails validation", () => {
+    it("shows toast error listing each schema issue when password fails validation", () => {
       (passwordSchema.safeParse as jest.Mock).mockReturnValue({
         success: false,
         error: {
@@ -117,11 +129,19 @@ describe("ResetPasswordForm", () => {
       render(<ResetPasswordForm />);
       submitForm("bad", "bad");
 
-      expect(toast.error).toHaveBeenCalledWith(
-        "Password must:",
-        expect.objectContaining({ position: "top-center" }),
+      expect(toast.add).toHaveBeenCalledTimes(1);
+      expect(toast.add).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Password must:", type: "error" }),
       );
-      expect(authClient.resetPassword).not.toHaveBeenCalled();
+
+      const { description } = (toast.add as jest.Mock).mock.calls[0][0];
+      render(description);
+
+      expect(
+        screen.getAllByRole("listitem").map((item) => item.textContent),
+      ).toEqual(["at least 8 characters", "at least one uppercase letter"]);
+      expect(mockAuthToastNotifications).not.toHaveBeenCalled();
+      expect(mockResetPassword).not.toHaveBeenCalled();
     });
   });
 
@@ -130,10 +150,12 @@ describe("ResetPasswordForm", () => {
       render(<ResetPasswordForm />);
       submitForm("ValidPass1!", "DifferentPass1!");
 
-      expect(toast.error).toHaveBeenCalledWith("Passwords do not match.", {
-        position: "top-center",
+      expect(toast.add).toHaveBeenCalledWith({
+        title: "Passwords do not match.",
+        type: "error",
       });
-      expect(authClient.resetPassword).not.toHaveBeenCalled();
+      expect(mockAuthToastNotifications).not.toHaveBeenCalled();
+      expect(mockResetPassword).not.toHaveBeenCalled();
     });
   });
 
@@ -145,79 +167,81 @@ describe("ResetPasswordForm", () => {
       submitForm("ValidPass1!", "ValidPass1!");
 
       await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith(
-          "Invalid password reset link!",
-          expect.objectContaining({
-            description: "The password reset link is missing a token.",
-            position: "top-center",
-          }),
-        );
+        expect(toast.add).toHaveBeenCalledWith({
+          title: "Invalid password reset link!",
+          description: "The password reset link is missing a token.",
+          timeout: 5000,
+          type: "error",
+        });
       });
-      expect(authClient.resetPassword).not.toHaveBeenCalled();
+      expect(toast.add).toHaveBeenCalledTimes(1);
+      expect(mockAuthToastNotifications).not.toHaveBeenCalled();
+      expect(mockResetPassword).not.toHaveBeenCalled();
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it("re-enables the submit button after the missing token error", async () => {
+      mockGet.mockReturnValue(null);
+
+      render(<ResetPasswordForm />);
+      submitForm("ValidPass1!", "ValidPass1!");
+
+      await waitFor(() => {
+        expect(toast.add).toHaveBeenCalled();
+      });
+      expect(
+        screen.getByRole("button", { name: /set new password/i }),
+      ).not.toBeDisabled();
     });
   });
 
   describe("successful reset", () => {
-    it("calls resetPassword with the password and token, shows success toast, and redirects", async () => {
-      (authClient.resetPassword as any as jest.Mock).mockResolvedValue({
-        data: {},
-        error: null,
-      });
-
+    it("passes the messages to authToastNotifications, resets the password with the token, and redirects", async () => {
       render(<ResetPasswordForm />);
       submitForm("ValidPass1!", "ValidPass1!");
 
-      await waitFor(() => {
-        expect(authClient.resetPassword).toHaveBeenCalledWith({
-          newPassword: "ValidPass1!",
-          token: "valid-token",
-        });
-      });
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/login"));
 
-      await waitFor(() => {
-        expect(toast.success).toHaveBeenCalledWith(
-          "Password reset successful!",
-          expect.objectContaining({
-            position: "top-center",
-            description: "Your password has been reset. You can now log in.",
-          }),
-        );
+      expect(mockAuthToastNotifications).toHaveBeenCalledTimes(1);
+      expect(mockAuthToastNotifications).toHaveBeenCalledWith(
+        expect.any(Function),
+        "Password reset successful!",
+        "Failed to reset password",
+        "Your password has been reset. You can now log in.",
+        "The reset link may have expired. Please request a new one.",
+      );
+      expect(mockResetPassword).toHaveBeenCalledWith({
+        newPassword: "ValidPass1!",
+        token: "valid-token",
       });
-
-      expect(mockPush).toHaveBeenCalledWith("/login");
+      expect(mockPush).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("failed reset", () => {
-    it("shows error toast and does not redirect when resetPassword returns an error", async () => {
-      (authClient.resetPassword as any as jest.Mock).mockResolvedValue({
-        data: null,
-        error: { message: "Token expired" },
-      });
+    it("does not redirect when authToastNotifications reports a failure", async () => {
+      mockAuthToastNotifications.mockResolvedValue(false);
 
       render(<ResetPasswordForm />);
       submitForm("ValidPass1!", "ValidPass1!");
 
-      await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith(
-          "Failed to reset password",
-          expect.objectContaining({
-            description:
-              "The reset link may have expired. Please request a new one.",
-            position: "top-center",
-          }),
-        );
-      });
-
+      await waitFor(() =>
+        expect(mockAuthToastNotifications).toHaveBeenCalledTimes(1),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: /set new password/i }),
+        ).not.toBeDisabled(),
+      );
       expect(mockPush).not.toHaveBeenCalled();
     });
   });
 
   describe("pending state", () => {
     it("disables button and shows pending label while reset is in progress", async () => {
-      let resolveReset!: (value: unknown) => void;
-      (authClient.resetPassword as any as jest.Mock).mockReturnValue(
-        new Promise((resolve) => {
+      let resolveReset!: (ok: boolean) => void;
+      mockAuthToastNotifications.mockReturnValue(
+        new Promise<boolean>((resolve) => {
           resolveReset = resolve;
         }),
       );
@@ -230,14 +254,16 @@ describe("ResetPasswordForm", () => {
           screen.getByRole("button", { name: /setting new password/i }),
         ).toBeDisabled();
       });
+      expect(mockPush).not.toHaveBeenCalled();
 
-      resolveReset({ data: {}, error: null });
+      resolveReset(true);
 
       await waitFor(() => {
         expect(
           screen.getByRole("button", { name: /set new password/i }),
         ).not.toBeDisabled();
       });
+      expect(mockPush).toHaveBeenCalledWith("/login");
     });
   });
 });

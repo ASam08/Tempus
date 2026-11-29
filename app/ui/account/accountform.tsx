@@ -18,12 +18,13 @@ import {
 import { User } from "better-auth";
 import { authClient } from "@/lib/auth-client";
 import { useState, useTransition } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 import { PasswordRequirementsHover } from "@/components/general/password-requirements-hover";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { passwordSchema } from "@/lib/schema";
 import { verifyUserPassword } from "@/lib/data";
+import { authToastNotifications } from "@/components/general/auth-toast-notifications";
 
 type FormType = { type: "personal" | "email" | "password" };
 type FormErrors = Partial<Record<FormType["type"], string>>;
@@ -52,21 +53,18 @@ async function handleOutcome(
   form: HTMLFormElement,
   action: () => Promise<{ error?: { message?: string } | null }>,
   successMessage: string,
-  fallbackErrorMessage = "Something went wrong.",
+  failureMessage: string,
   onSuccess?: () => void,
 ) {
-  const { error } = await action();
+  const ok = await authToastNotifications(
+    () => action(),
+    successMessage,
+    failureMessage,
+    "Your changes have been saved.",
+    "Please contact an administrator for support.",
+  );
 
-  if (error) {
-    toast.error(error.message ?? fallbackErrorMessage, {
-      position: "top-center",
-      style: { backgroundColor: "red" },
-    });
-  } else {
-    toast.success(successMessage, {
-      position: "top-center",
-      style: { backgroundColor: "forestgreen" },
-    });
+  if (ok) {
     form.reset();
     onSuccess?.();
   }
@@ -199,9 +197,11 @@ export default function AccountForm({ user }: { user: User }) {
       const verified = await verifyUserPassword(password);
 
       if (!verified) {
-        toast.error("Password Verification Failed", {
-          position: "top-center",
-          style: { backgroundColor: "red" },
+        toast.add({
+          title: "Password Verification Failed",
+          description:
+            "Please try again or contact an administrator for support.",
+          type: "error",
         });
         return;
       }

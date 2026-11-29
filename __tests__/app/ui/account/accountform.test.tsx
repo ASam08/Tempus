@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom";
 import { render, screen, waitFor, act, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 import { useRouter } from "next/navigation";
 import type { User } from "better-auth";
 
@@ -23,9 +23,10 @@ jest.mock("@/lib/data", () => ({
   verifyUserPassword: jest.fn(),
 }));
 
-jest.mock("sonner", () => ({
-  toast: { success: jest.fn(), error: jest.fn() },
-}));
+jest.mock(
+  "@/components/ui/toast",
+  () => require("@/testing/mocks/shadcn").toastMock,
+);
 
 jest.mock("@/components/general/password-requirements-hover", () => ({
   PasswordRequirementsHover: () => null,
@@ -203,7 +204,7 @@ describe("AccountForm", () => {
       await user.click(saveButton());
 
       expect(mockUpdateUser).not.toHaveBeenCalled();
-      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.add).not.toHaveBeenCalled();
     });
 
     it("updates the name, shows a success toast, resets the form, and refreshes the route", async () => {
@@ -218,10 +219,11 @@ describe("AccountForm", () => {
       await waitFor(() =>
         expect(mockUpdateUser).toHaveBeenCalledWith({ name: "New Name" }),
       );
-      expect(toast.success).toHaveBeenCalledWith(
-        "Personal information updated.",
-        { position: "top-center", style: { backgroundColor: "forestgreen" } },
-      );
+      expect(toast.add).toHaveBeenCalledWith({
+        title: "Personal information updated.",
+        description: "Your changes have been saved.",
+        type: "success",
+      });
       await waitFor(() => expect(resetSpy).toHaveBeenCalled());
       expect(mockRefresh).toHaveBeenCalled();
 
@@ -240,9 +242,10 @@ describe("AccountForm", () => {
       await user.click(saveButton());
 
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith("Name already taken.", {
-          position: "top-center",
-          style: { backgroundColor: "red" },
+        expect(toast.add).toHaveBeenCalledWith({
+          title: "Name already taken.",
+          description: "Please contact an administrator for support.",
+          type: "error",
         }),
       );
       expect(mockRefresh).not.toHaveBeenCalled();
@@ -258,11 +261,33 @@ describe("AccountForm", () => {
       await user.click(saveButton());
 
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(
-          "Failed to update personal information.",
-          { position: "top-center", style: { backgroundColor: "red" } },
+        expect(toast.add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Failed to update personal information.",
+            type: "error",
+          }),
         ),
       );
+    });
+
+    it("falls back to a default error message when updateUser throws", async () => {
+      mockUpdateUser.mockRejectedValue(new Error("network"));
+      const user = userEvent.setup();
+      renderForm();
+
+      await user.clear(nameInput());
+      await user.type(nameInput(), "New Name");
+      await user.click(saveButton());
+
+      await waitFor(() =>
+        expect(toast.add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Failed to update personal information.",
+            type: "error",
+          }),
+        ),
+      );
+      expect(mockRefresh).not.toHaveBeenCalled();
     });
 
     it("disables the save button while the update is pending", async () => {
@@ -340,10 +365,12 @@ describe("AccountForm", () => {
       );
 
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(
-          "Password Verification Failed",
-          { position: "top-center", style: { backgroundColor: "red" } },
-        ),
+        expect(toast.add).toHaveBeenCalledWith({
+          title: "Password Verification Failed",
+          description:
+            "Please try again or contact an administrator for support.",
+          type: "error",
+        }),
       );
       expect(mockChangeEmail).not.toHaveBeenCalled();
       expect(dialog()).toBeInTheDocument();
@@ -369,9 +396,10 @@ describe("AccountForm", () => {
           callbackURL: "/dashboard",
         }),
       );
-      expect(toast.success).toHaveBeenCalledWith("Email updated.", {
-        position: "top-center",
-        style: { backgroundColor: "forestgreen" },
+      expect(toast.add).toHaveBeenCalledWith({
+        title: "Email updated.",
+        description: "Your changes have been saved.",
+        type: "success",
       });
       await waitFor(() => expect(dialog()).not.toBeInTheDocument());
       expect(resetSpy).toHaveBeenCalled();
@@ -394,10 +422,12 @@ describe("AccountForm", () => {
       );
 
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith("Email already in use.", {
-          position: "top-center",
-          style: { backgroundColor: "red" },
-        }),
+        expect(toast.add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Email already in use.",
+            type: "error",
+          }),
+        ),
       );
       expect(mockRefresh).not.toHaveBeenCalled();
     });
@@ -414,10 +444,12 @@ describe("AccountForm", () => {
       );
 
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith("Failed to update email.", {
-          position: "top-center",
-          style: { backgroundColor: "red" },
-        }),
+        expect(toast.add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Failed to update email.",
+            type: "error",
+          }),
+        ),
       );
     });
 
@@ -515,9 +547,10 @@ describe("AccountForm", () => {
           revokeOtherSessions: true,
         }),
       );
-      expect(toast.success).toHaveBeenCalledWith("Password updated.", {
-        position: "top-center",
-        style: { backgroundColor: "forestgreen" },
+      expect(toast.add).toHaveBeenCalledWith({
+        title: "Password updated.",
+        description: "Your changes have been saved.",
+        type: "success",
       });
       await waitFor(() => expect(resetSpy).toHaveBeenCalled());
       expect(mockRefresh).not.toHaveBeenCalled();
@@ -539,10 +572,11 @@ describe("AccountForm", () => {
       await user.click(saveButton());
 
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(
-          "Current password is incorrect.",
-          { position: "top-center", style: { backgroundColor: "red" } },
-        ),
+        expect(toast.add).toHaveBeenCalledWith({
+          title: "Current password is incorrect.",
+          description: "Please contact an administrator for support.",
+          type: "error",
+        }),
       );
     });
 
@@ -558,10 +592,12 @@ describe("AccountForm", () => {
       await user.click(saveButton());
 
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith("Failed to update password.", {
-          position: "top-center",
-          style: { backgroundColor: "red" },
-        }),
+        expect(toast.add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Failed to update password.",
+            type: "error",
+          }),
+        ),
       );
     });
 
