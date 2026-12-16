@@ -15,3 +15,9 @@ export const editUserSchema = z.object({
 });
 
 export type EditUserValues = z.infer<typeof editUserSchema>;
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email({ message: "Invalid email address" }),
+});
+
+export type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>;

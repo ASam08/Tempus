@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 jest.mock("next/navigation", () => ({
@@ -90,23 +90,71 @@ describe("LoginForm", () => {
       expect(liveRegion).toBeEmptyDOMElement();
     });
 
-    it("shows the forgot password link when emailDisabled is false", () => {
+    it("shows the forgot password trigger when emailDisabled is false", () => {
       render(<LoginForm emailDisabled={false} />);
       expect(
-        screen.getByRole("link", { name: /forgot password/i }),
+        screen.getByRole("button", { name: /forgot password/i }),
       ).toBeInTheDocument();
     });
 
-    it("does not show the forgot password link when emailDisabled is true", () => {
+    it("does not show the forgot password trigger when emailDisabled is true", () => {
       render(<LoginForm emailDisabled={true} />);
       expect(
-        screen.queryByRole("link", { name: /forgot password/i }),
+        screen.queryByRole("button", { name: /forgot password/i }),
       ).not.toBeInTheDocument();
     });
   });
 
+  describe("Forgot password dialog", () => {
+    async function fillLoginFields() {
+      await userEvent.type(screen.getByLabelText(/email/i), "user@example.com");
+      await userEvent.type(screen.getByLabelText(/password/i), "secret");
+    }
+
+    it("opens the forgot password dialog when the trigger is clicked", async () => {
+      render(<LoginForm emailDisabled={false} />);
+
+      await userEvent.click(
+        screen.getByRole("button", { name: /forgot password/i }),
+      );
+
+      const dialog = await screen.findByRole("dialog");
+      expect(
+        within(dialog).getByRole("heading", { name: /forgot password/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("does not submit the login form when the trigger is clicked", async () => {
+      render(<LoginForm emailDisabled={false} />);
+      await fillLoginFields();
+
+      await userEvent.click(
+        screen.getByRole("button", { name: /forgot password/i }),
+      );
+      await screen.findByRole("dialog");
+
+      expect(mockSignInEmail).not.toHaveBeenCalled();
+    });
+
+    it("does not submit the login form when the dialog form is submitted", async () => {
+      render(<LoginForm emailDisabled={false} />);
+      await fillLoginFields();
+      await userEvent.click(
+        screen.getByRole("button", { name: /forgot password/i }),
+      );
+      const dialog = await screen.findByRole("dialog");
+
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: /send reset link/i }),
+      );
+      await within(dialog).findByRole("alert");
+
+      expect(mockSignInEmail).not.toHaveBeenCalled();
+    });
+  });
+
   describe("Pending state", () => {
-    it("shows 'Logging in…' and disables the button while the request is in flight", async () => {
+    it("shows 'Logging in...' and disables the button while the request is in flight", async () => {
       mockSignInEmail.mockReturnValue(new Promise(() => {}));
 
       render(<LoginForm emailDisabled={false} />);
@@ -146,10 +194,11 @@ describe("LoginForm", () => {
       await fillAndSubmit();
 
       await waitFor(() => {
-        expect(
-          screen.queryByRole("img", { hidden: true }),
-        ).not.toBeInTheDocument();
+        expect(getMockPush()).toHaveBeenCalledWith("/dashboard");
       });
+      expect(
+        document.querySelector('[aria-live="polite"]'),
+      ).toBeEmptyDOMElement();
       expect(mockToastAdd).not.toHaveBeenCalled();
     });
   });
