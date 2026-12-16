@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
-    "@hookform/resolvers": "^7.0.15",
+    "@hookform/resolvers": "^7.0.16",
     "@react-email/render": "^2.3.2",
     "bcryptjs": "^3.0.3",
     "better-auth": "^1.7.30",
