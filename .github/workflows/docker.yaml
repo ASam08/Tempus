@@ -1,20 +1,30 @@
 name: Publish Docker Image
+
 on:
   release:
-    types: [published]
-  workflow_dispatch:
+    types: [published] # manual releases
+  workflow_call: # automatic releases
+    inputs:
+      version:
+        description: "Release version, e.g. 1.2.0"
+        required: true
+        type: string
+  workflow_dispatch: # dev builds
     inputs:
       branch:
-        description: 'Branch to build from'
+        description: "Branch to build from"
         required: true
-        default: 'dev'
+        default: "dev"
       tag:
-        description: 'Image tag (e.g. dev, dev-1.2.3)'
+        description: "Image tag (e.g. dev, dev-1.2.3)"
         required: true
-        default: 'dev'
+        default: "dev"
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  VERSION: ${{ inputs.version || github.event.release.tag_name }}
+
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
@@ -25,23 +35,28 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.branch || 'main' }}
+          ref: ${{ inputs.branch || github.sha }}
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
+          flavor: |
+            latest=false
           tags: |
-            type=semver,pattern={{version}},enable=${{ github.event_name == 'release' }}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ github.event_name == 'release' }}
-            type=raw,value=latest,enable=${{ github.event_name == 'release' }}
-            type=raw,value=${{ inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=semver,pattern={{version}},value=${{ env.VERSION }},enable=${{ env.VERSION != '' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.VERSION }},enable=${{ env.VERSION != '' }}
+            type=raw,value=latest,enable=${{ env.VERSION != '' && !github.event.release.prerelease && !contains(env.VERSION, '-') }}
+            type=raw,value=${{ inputs.tag }},enable=${{ env.VERSION == '' }}
+
       - name: Build and push
         uses: docker/build-push-action@v5
         with:
