@@ -86,7 +86,9 @@ export default async function timetablePage({
             <Link href="./timetable/new-timetable">
               <Button>
                 <LucideGrid2X2Plus />
-                <span className="hidden sm:flex">Create New Timetable</span>
+                <span className="sr-only sm:not-sr-only">
+                  Create New Timetable
+                </span>
               </Button>
             </Link>
           </div>

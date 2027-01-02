@@ -71,11 +71,9 @@ export default async function ManageTimetablesPage({
       </h1>
       <div className="mb-4 flex">
         <Link href="/dashboard/timetable/new-timetable">
-          <Button className="hidden sm:flex">
-            <LucidePlus /> Create New
-          </Button>
-          <Button className="flex sm:hidden">
+          <Button>
             <LucidePlus />
+            <span className="sr-only sm:not-sr-only">Create New</span>
           </Button>
         </Link>
       </div>

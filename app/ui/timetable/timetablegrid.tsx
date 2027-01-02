@@ -141,7 +141,8 @@ export function TimetableGrid({
         <div className="flex grow">
           <Link href={`/dashboard/timetable/add-block?setId=${setId}`}>
             <Button>
-              <PlusCircle /> <span className="hidden sm:flex">Add Block</span>
+              <PlusCircle />{" "}
+              <span className="sr-only sm:not-sr-only">Add Block</span>
             </Button>
           </Link>
         </div>
@@ -154,7 +155,7 @@ export function TimetableGrid({
             } `}
           >
             <LucideEdit2 />{" "}
-            <span className="hidden sm:flex">
+            <span className="sr-only sm:not-sr-only">
               {editMode ? "Stop Editing" : "Edit"}
             </span>
           </Button>
